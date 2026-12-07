@@ -130,7 +130,7 @@ class Scene(x3d.Scene):
                 self.css_source = "https://www.x3dom.org/download/x3dom.css"
             case "X_ITE":
                 self.js_source = (
-                    "https://cdn.jsdelivr.net/npm/x_ite@14.0.0/dist/x_ite.min.js"
+                    "https://cdn.jsdelivr.net/npm/x_ite@16.9.0/dist/x_ite.min.js"
                 )
                 self.css_source = ""
             case _:

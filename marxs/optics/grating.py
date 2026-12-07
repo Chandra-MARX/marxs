@@ -57,11 +57,11 @@ class OrderSelector(object):
             return np.random.choice(self.orderlist, size=len(energy), p=p), p_sum * np.ones_like(energy)
 
 
-class EfficiencyFile(object):
-    '''Select grating order from a probability distribution in a data file.
+class EfficiencyFile:
+    """Select grating order from a probability distribution in a data file.
 
     The file format supported by this class is as follows: The first
-    colum contains energy values in keV, all remaining columns have
+    column contains energy values in keV, all remaining columns have
     the probability that a photons with this energy is diffracted into
     the respective order. The probabilities for each order do not have
     to add up to 1.
@@ -74,7 +74,7 @@ class EfficiencyFile(object):
         List of orders in the file. Must match the number of columns with
         probabilities.
 
-    '''
+    """
     def __init__(self, filename, orders):
         dat = np.loadtxt(filename)
         self.energy = dat[:, 0]
