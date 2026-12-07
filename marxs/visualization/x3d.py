@@ -400,7 +400,7 @@ def container(obj, display=None, *, scene=None):
 
 
 @empty_scene
-def plot_object(obj, display=None, *, scene=None, **kwargs):
+def plot_object(obj, display=None, *, scene=None, **kwargs) -> Scene:
     '''Plot any marxs object with using X3D as a backend.
 
     This method will inspect the object that is passed in and select the
