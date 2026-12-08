@@ -290,7 +290,7 @@ class SimulationSequenceElement(MarxsElement):
 
 
 def _parse_position_keywords(kwargs):
-    '''Parse keywords to define position.
+    """Parse keywords to define position.
 
     If ``pos4d`` is given, use that, otherwise look for ``position``, ``zoom``
     and ``orientation``.
@@ -311,10 +311,10 @@ def _parse_position_keywords(kwargs):
     zoom : float or 3-d vector
         Scale the size of an optical element in each dimension by
         ``zoom``. If ``zoom`` is a scalar, the same scale is applied
-        in all dimesions. This only affects the oter dimensions of the
+        in all dimensions. This only affects the other dimensions of the
         optical element, not internal scales like the pixel size or
         grating constant (if defined for the optical element in
-        question).  '''
+        question)."""
     pos4d = kwargs.pop('pos4d', None)
     if pos4d is None:
         position = kwargs.pop('position', np.zeros(3))

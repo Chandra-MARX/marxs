@@ -28,6 +28,7 @@ from datetime import datetime
 from functools import wraps
 from warnings import warn
 import os
+import re
 import urllib.request
 import tempfile
 from shutil import make_archive
@@ -89,6 +90,27 @@ doc_plot = '''
         Scene with object added.
 '''
 
+
+def _x3d_xml_to_html(xml: str) -> str:
+    """Serialize X3D XML as HTML without losing embedded script CDATA."""
+    cdata_sections = []
+
+    def replace_cdata(match):
+        placeholder = f"MARXS_CDATA_SECTION_{len(cdata_sections)}"
+        cdata_sections.append((placeholder, match.group(0)))
+        return placeholder
+
+    xml = re.sub(r"<!\[CDATA\[.*?\]\]>", replace_cdata, xml, flags=re.DOTALL)
+    root = ET.fromstring(xml)
+    for script in root.iter("Script"):
+        script.set("type", "model/x3d+xml")
+
+    html = ET.tostring(root, encoding="unicode", method="html")
+    for placeholder, cdata in cdata_sections:
+        html = html.replace(placeholder, cdata)
+    return html
+
+
 class Scene(x3d.Scene):
     """X3D Scene with added _repr_html_ for notebook output"""
 
@@ -147,7 +169,7 @@ class Scene(x3d.Scene):
     # see https://doc.x3dom.org/tutorials/animationInteraction/viewpoint/index.html
     # for how to add buttons for viewpoints
 
-    def repr_html_X3DOM(self):
+    def _repr_html_X3DOM(self):
         root = ET.fromstring(self.XML())
         html = f"""<!DOCTYPE html>
 <html>
@@ -158,7 +180,7 @@ class Scene(x3d.Scene):
   </head>
   <body>
     <x3d width='{self.dimension_px[0]}px' height='{self.dimension_px[1]}px'>
-      {ET.tostring(root, encoding="unicode", method="html")}
+      {_x3d_xml_to_html(self.XML())}
     </x3d>
     """
         for vp in root.findall('Viewpoint'):
@@ -170,7 +192,7 @@ class Scene(x3d.Scene):
 """
         return html
 
-    def repr_html_X_ITE(self) -> str:
+    def _repr_html_X_ITE(self) -> str:
         html = f"""<!DOCTYPE html>
 <html>
 
@@ -186,8 +208,8 @@ class Scene(x3d.Scene):
 </head>
 
 <body>
-    <x3d-canvas>
-        {ET.tostring(ET.fromstring(self.embed_in_X3D().XML()), encoding="unicode", method="html")}
+    <x3d-canvas contentScale="auto" update="auto">
+        {_x3d_xml_to_html(self.embed_in_X3D().XML())}
         </x3d-canvas>
 </body>
 </html>
@@ -195,7 +217,25 @@ class Scene(x3d.Scene):
         return html
 
     def _repr_html_(self) -> str:
-        return getattr(self, f"repr_html_{self.x3d_implementation}")()
+        """Return the HTML representation of the scene.
+
+        The result value is the same as ``HTML()`` and is used by
+        the Jupyter notebook to display the scene.
+        """
+        return getattr(self, f"_repr_html_{self.x3d_implementation}")()
+
+    def HTML(self) -> str:
+        """Return the HTML representation of the scene.
+
+        The result is embedded in a full HTML page with the appropriate header
+        and script tags for the X3D implementation that is used.
+
+        Returns
+        -------
+        html : str
+            HTML representation of the scene.
+        """
+        return self._repr_html_()
 
     def write_html_archive(self, base_name: str, format: str, *args, **kwargs) -> None:
         """Write to an HTML archive with local copies of js and css requirements.
@@ -288,6 +328,7 @@ def indexed_triangle_set(xyz, index, display, *, scene):
                      geometry=x3d.IndexedTriangleSet(coord=x3d.Coordinate(point=_format_points(xyz)),
                                                      index=[int(i) for i in index.reshape(-1, 3).flatten()],
                                                      solid=False, colorPerVertex=False)))
+    return scene
 
 
 @empty_scene
@@ -328,8 +369,7 @@ def surface(obj, display, *, scene):
 def triangulation(obj, display, *, scene):
     '''Plot a plane, e.g. an aperture with an inner hole.'''
     xyz, index = obj.geometry.triangulate(display)
-    indexed_triangle_set(xyz, index, display, scene=scene)
-    return scene
+    return indexed_triangle_set(xyz, index, display, scene=scene)
 
 
 @empty_scene
@@ -389,6 +429,8 @@ def box(obj, display, *, scene):
         ),
     )
     scene.children.append(shape)
+    return scene
+
 
 @empty_scene
 @format_doc(doc_plot)
@@ -427,8 +469,7 @@ def plot_object(obj, display=None, *, scene=None, **kwargs) -> Scene:
     scene : `marxs.visualization.x3d.Scene` object
         Scene with object added.
     '''
-    utils.plot_object_general(plot_registry, obj, display, scene=scene, **kwargs)
-    return scene
+    return utils.plot_object_general(plot_registry, obj, display, scene=scene, **kwargs)
 
 
 @empty_scene
@@ -533,10 +574,13 @@ def labelled_arrow(
     arrow_appearance = x3d.Appearance(material=arrow_material)
     cylinder = x3d.Cylinder(radius=0.025, top=False)
     cylinder_shape = x3d.Shape(geometry=cylinder, appearance=arrow_appearance)
+    cylinder_trans = x3d.Transform(
+        translation=(0, 0.5, 0), scale=(0.5, 0.5, 0.5), children=[cylinder_shape]
+    )
     cone = x3d.Cone(bottomRadius=0.05, height=0.1)
     cone_shape = x3d.Shape(geometry=cone, appearance=arrow_appearance)
     cone_trans = x3d.Transform(translation=(0, 1, 0), children=[cone_shape])
-    arrow = x3d.Group(children=[cylinder_shape, cone_trans])
+    arrow = x3d.Group(children=[cylinder_trans, cone_trans])
 
     # Some of this could be pulled out, but it seems like a sensible default
     font_style = x3d.FontStyle(family="SANS", justify=["MIDDLE", "MIDDLE"], size=0.2)
@@ -547,7 +591,7 @@ def labelled_arrow(
     )
     label = x3d.Billboard(children=[bill_shape])
     label_trans = x3d.Transform(
-        translation=(0, 1.1, 0),
+        translation=(0, 1.15, 0),
         rotation=(rotation[0], rotation[1], rotation[2], -rotation[3]),
         children=[label],
     )
@@ -559,53 +603,58 @@ def labelled_arrow(
 
 @empty_scene
 def coord_system(
+    obj,
+    display: dict,
     *,
     scene: x3d.Scene,
-    pushback_vector: tuple[float, float, float] = (-0.023, -0.023, -0.1),
-    pushback_scale: float = 0.01,
 ) -> x3d.Scene:
     """Add a coordinate system to the X3D scene
 
-    The coordinate system is transformed to be always seen in one spot in the display and to rotate with the objects.
+    The coordinate system is transformed to be always seen in one spot
+    in the display and to rotate with the objects (like a "head-up" display).
 
     Parameters
     ----------
+    obj : `marxs.base.MarxsElement`
+        The element that should be plotted.
+    display : dict or None
+        Dictionary with display settings.
     scene : x3d.Scene
         X3D scene to add the coordinate system to
-    pushback_vector : tuple, optional
-        Vector to position the coordinate system in the view, the default will place it in the lower left corner
-        for a canvas that is about 600x600 pixels
-    pushback_scale : float, optional
-        Scale factor for the coordinate system
 
     Returns
     -------
     scene : `marxs.visualization.x3d.Scene` object
         Scene with object added.
     """
+    rotation = {
+        "x": (0, 0, 1, -np.pi / 2),
+        "y": (0, 0, 1, 0),
+        "z": (1, 0, 0, np.pi / 2),
+    }
 
-    y = labelled_arrow(
-        (0, 0, 1, 0),
-        "+Y",
-        (0.1, 0.6, 0.1),
-        (0.05, 0.2, 0.05),
-    )
-    x = labelled_arrow(
-        (0, 0, 1, -np.pi / 2),
-        "+X",
-        (0.7, 0.1, 0.1),
-        (0.33, 0, 0),
-    )
-    z = labelled_arrow((1, 0, 0, np.pi / 2), "+Z", (0.3, 0.3, 1.0), (0.1, 0.1, 0.33))
+    arrows = [
+        labelled_arrow(
+            rotation[axis],
+            f"+{axis.upper()}",
+            display["arrow_color"][axis],
+            tuple(float(color) for color in np.array(display["arrow_color"][axis]) / 3),
+        )
+        for axis in "xyz"
+    ]
 
     scene.children.append(
         x3d.ProximitySensor(DEF="HereIAm", size=(100000, 100000, 100000))
     )
 
-    layer2 = x3d.Transform(DEF="layer2", children=[y, x, z])
+    layer2 = x3d.Transform(DEF="layer2", children=arrows)
     pushback = x3d.Transform(
-        translation=pushback_vector,
-        scale=(pushback_scale, pushback_scale, pushback_scale),
+        translation=display["position"],
+        scale=(
+            display["scale"],
+            display["scale"],
+            display["scale"],
+        ),
         children=[layer2],
     )
     hud = x3d.Transform(DEF="HUD", children=[pushback])
@@ -663,8 +712,10 @@ def coord_system(
     return scene
 
 
-plot_registry = {'triangulation': triangulation,
-                 'box': box,
-                 'container': container,
-                 'surface': surface,
-                 }
+plot_registry = {
+    "triangulation": triangulation,
+    "box": box,
+    "container": container,
+    "surface": surface,
+    "HUD_coordinate_system": coord_system,
+}

@@ -9,7 +9,6 @@ import warnings
 
 import numpy as np
 
-from marxs.base import MarxsElement
 from marxs.math import utils as mutils
 
 
@@ -73,7 +72,10 @@ class DisplayDict(dict):
 
 
 def plot_object_general(
-    plot_registry: dict, obj: MarxsElement, display: dict | None = None, **kwargs
+    plot_registry: dict,
+    obj: "marxs.base.MarxsElement",
+    display: dict | None = None,
+    **kwargs,
 ):
     """Look up a plotting routine for an object and execute it.
 
