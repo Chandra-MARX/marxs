@@ -24,16 +24,16 @@ lengths in mm. Thus, this module has a module-level variable
 ``scale_factor``, which is set to 1e-3 to convert from mm to m
 and can be changed by the user if needed.
 """
-from datetime import datetime
-from functools import wraps
-from warnings import warn
 import os
 import re
-import urllib.request
 import tempfile
-from shutil import make_archive
+import urllib.request
 import xml.etree.ElementTree as ET
-from typing import Literal, Any
+from datetime import datetime
+from functools import wraps
+from shutil import make_archive
+from typing import Any, Literal
+from warnings import warn
 
 import numpy as np
 from astropy.utils.decorators import format_doc
@@ -41,24 +41,24 @@ from matplotlib.colors import Normalize
 from matplotlib.pyplot import get_cmap
 from x3d import x3d
 
-from . import utils
-from . import conf
-from marxs.math import utils as mutils
 import marxs
+from marxs.math import utils as mutils
+
+from . import conf, utils
 
 __all__ = [
     "Scene",
-    "empty_scene",
-    "indexed_triangle_set",
-    "surface",
-    "triangulation",
     "box",
     "container",
+    "coord_system",
+    "empty_scene",
+    "indexed_triangle_set",
+    "labelled_arrow",
     "plot_object",
     "plot_rays",
-    "labelled_arrow",
-    "coord_system",
     "plot_registry",
+    "surface",
+    "triangulation",
 ]
 
 scale_factor = 1e-3
@@ -112,7 +112,6 @@ def _x3d_xml_to_html(xml: str) -> str:
 
 
 class Scene(x3d.Scene):
-    """X3D Scene with added _repr_html_ for notebook output"""
 
     dimension_px = (600, 400)
     """Dimension in pixels for default embedding in HTML."""
@@ -151,6 +150,17 @@ class Scene(x3d.Scene):
         return x3d.X3D(profile="Immersive", head=my_head, Scene=self)
 
     def set_X3D_implementation(self, implementation: Literal["X3DOM", "X_ITE"]) -> None:
+        """Set the X3D implementation to use for HTML embedding.
+
+        This method sets the appropriate JavaScript and CSS sources for the
+        specified X3D implementation. It also updates the `x3d_implementation`
+        attribute to reflect the chosen implementation.
+
+        Parameters
+        ----------
+        implementation : {"X3DOM", "X_ITE"}
+            The X3D implementation to use. Must be either "X3DOM" or "X_ITE".
+        """
         match implementation:
             case "X3DOM":
                 self.js_source = "https://www.x3dom.org/download/x3dom.js"
@@ -265,9 +275,9 @@ class Scene(x3d.Scene):
                     urllib.request.urlretrieve(
                         f, os.path.join(tmpdirname, os.path.basename(f))
                     )
-            try:
                 old_js = self.js_source
                 old_css = self.css_source
+            try:
                 self.js_source = os.path.basename(self.js_source)
                 self.css_source = os.path.basename(self.css_source)
                 with open(os.path.join(tmpdirname, "figure.html"), "w") as f:
@@ -362,7 +372,7 @@ def surface(obj, display, *, scene):
                                         x3d.Coordinate(point=_format_points(xyz.reshape((-1, 3)))),
                                         coordIndex=list(coordIndex),
                                         solid=False, colorPerVertex=False)))
-
+    return scene
 
 @empty_scene
 @format_doc(doc_plot)
@@ -437,13 +447,13 @@ def box(obj, display, *, scene):
 def container(obj, display=None, *, scene=None):
     '''Recursively plot objects contained in a container.'''
     for e in obj.elements:
-        plot_object(e, display=None, scene=scene)
+        scene = plot_object(e, display=None, scene=scene)
     return scene
 
 
 @empty_scene
-def plot_object(obj, display=None, *, scene=None, **kwargs) -> Scene:
-    '''Plot any marxs object with using X3D as a backend.
+def plot_object(obj, display=None, *, scene=None, **kwargs) -> Scene | None:
+    """Plot any marxs object with using X3D as a backend.
 
     This method will inspect the object that is passed in and select the
     correct plotting method for its shape. The object is added to the
@@ -466,11 +476,12 @@ def plot_object(obj, display=None, *, scene=None, **kwargs) -> Scene:
 
     Returns
     -------
-    scene : `marxs.visualization.x3d.Scene` object
-        Scene with object added.
-    '''
-    return utils.plot_object_general(plot_registry, obj, display, scene=scene, **kwargs)
-
+    scene : `marxs.visualization.x3d.Scene` or None
+        Scene with object added. If an error occurs, no object is added to the scene and
+        in the input `scene` is returned.
+    """
+    out = utils.plot_object_general(plot_registry, obj, display, scene=scene, **kwargs)
+    return out if out is not None else scene
 
 @empty_scene
 def plot_rays(
