@@ -1,11 +1,15 @@
 # Licensed under GPL version 3 - see LICENSE.rst
 import copy
+import xml.etree.ElementTree as ET
+
 import numpy as np
 import pytest
+from x3d import x3d
 
 from ...optics import FlatDetector, RectangleAperture
 from ...design import RowlandTorus
-from ..x3d import plot_rays, plot_object
+from ..markup import HUD_CoordinateSystem
+from ..x3d import Scene, coord_system, labelled_arrow, plot_rays, plot_object
 
 def compare_trimmed(text1, text2):
     for line1, line2 in zip(text1.split('\n'), text2.split('\n')):
@@ -100,7 +104,6 @@ def test_rays():
 """
     compare_trimmed(rays.XML(), out_expected)
 
-
 def test_scale_factor():
     """Change the module level scale_factor.
     Otherwise, this test is identical to test_rays."""
@@ -122,6 +125,103 @@ def test_scale_factor():
 """
     compare_trimmed(rays.XML(), out_expected)
     x3d.scale_factor = old_scale  # reset to old value
+
+
+def test_labelled_arrow():
+    rotation = (0, 0, 1, -np.pi / 2)
+    arrow = labelled_arrow(
+        rotation,
+        "+X",
+        (0.7, 0.1, 0.1),
+        (0.2, 0.03, 0.03),
+    )
+    root = ET.fromstring(arrow.XML())
+
+    assert root.attrib["rotation"] == "0 0 1 -1.5707963267948966"
+    assert root.find(".//Cylinder").attrib["radius"] == "0.025"
+
+    material = root.find(".//Material")
+    assert material.attrib["diffuseColor"] == "0.7 0.1 0.1"
+    assert material.attrib["emissiveColor"] == "0.2 0.03 0.03"
+
+    label_transform = root.find("./Group/Transform")
+    assert label_transform.attrib["translation"] == "0 1.15 0"
+    assert label_transform.attrib["rotation"] == "0 0 1 1.5707963267948966"
+    assert root.find(".//Text").attrib["string"] == '"+X"'
+
+
+def test_coord_system():
+    """Interactive behavior is hard to test, this is merely a regression test
+    that notes if the underlying code is changed."""
+    markup = HUD_CoordinateSystem(
+        scale=0.25,
+        relative_position=(-0.1, -0.2, -0.3),
+    )
+    scene = coord_system(markup, markup.display)
+    root = ET.fromstring(scene.XML())
+
+    sensor = root.find("./ProximitySensor")
+    assert sensor.attrib == {
+        "DEF": "HereIAm",
+        "size": "100000 100000 100000",
+    }
+
+    hud = root.find("./Transform[@DEF='HUD']/Transform")
+    assert hud.attrib["translation"] == "-0.1 -0.2 -0.3"
+    assert hud.attrib["scale"] == "0.25 0.25 0.25"
+
+    layer = hud.find("./Transform[@DEF='layer2']")
+    assert [text.attrib["string"] for text in layer.findall(".//Text")] == [
+        '"+X"',
+        '"+Y"',
+        '"+Z"',
+    ]
+    emissive_colors = [
+        material.attrib["emissiveColor"] for material in layer.findall(".//Material")
+    ]
+    assert all("np.float" not in color for color in emissive_colors)
+
+    script = root.find("./Script[@DEF='InvertRotationScript']")
+    assert [field.attrib["name"] for field in script.findall("./field")] == [
+        "invert_rotation",
+        "inverted_rotation",
+    ]
+
+    routes = {
+        (route.attrib["fromNode"], route.attrib["toNode"])
+        for route in root.findall("./ROUTE")
+    }
+    assert routes == {
+        ("HereIAm", "HUD"),
+        ("HereIAm", "InvertRotationScript"),
+        ("InvertRotationScript", "layer2"),
+    }
+
+
+@pytest.mark.parametrize("implementation", ["X3DOM", "X_ITE"])
+def test_html_preserves_embedded_x3d_script(implementation):
+    scene = Scene()
+    script = x3d.Script(
+        DEF="invert",
+        sourceCode="""ecmascript:
+function invert (value, time)
+{
+  output = value < 0 ? -value : value;
+}""",
+    )
+    script.field = [
+        x3d.field(accessType="inputOnly", name="value", type="SFFloat"),
+        x3d.field(accessType="outputOnly", name="output", type="SFFloat"),
+    ]
+    scene.children.append(script)
+    scene.set_X3D_implementation(implementation)
+
+    html = scene.HTML()
+
+    assert '<Script DEF="invert" type="model/x3d+xml">' in html
+    assert '<field accessType="inputOnly" name="value" type="SFFloat"></field>' in html
+    assert "<![CDATA[ecmascript:" in html
+    assert "output = value < 0 ? -value : value;" in html
 
 
 @pytest.mark.remote_data

@@ -180,7 +180,9 @@ def plot_object(obj, display, outfile, **kwargs):
     '''
     if 'outfile' not in kwargs:
         raise TypeError('Required argument "outfile" missing.')
-    out = plot_object_general(plot_registry, obj, display=display,outfile=outfile, **kwargs)
+    out = utils.plot_object_general(
+        plot_registry, obj, display=display, outfile=outfile, **kwargs
+    )
     return out
 
 

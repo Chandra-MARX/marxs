@@ -6,14 +6,14 @@ user. Instead, they refractor common tasks that are used in several
 visualization backends.
 '''
 import warnings
+
 import numpy as np
 
 from marxs.math import utils as mutils
 
 
 class MARXSVisualizationWarning(Warning):
-    '''Warning class for MARXS objects missing from plotting'''
-    pass
+    """Warning class for MARXS objects missing from plotting"""
 
 
 def get_obj_name(obj):
@@ -71,8 +71,13 @@ class DisplayDict(dict):
             return d
 
 
-def plot_object_general(plot_registry, obj, display=None, **kwargs):
-    '''Look up a plotting routine for an object and execute it.
+def plot_object_general(
+    plot_registry: dict,
+    obj: "marxs.base.MarxsElement",
+    display: dict | None = None,
+    **kwargs,
+):
+    """Look up a plotting routine for an object and execute it.
 
     This function is not meant to be called directly by the user, instead, it
     is designed to simplify the implementation of new plotting backends.
@@ -88,7 +93,7 @@ def plot_object_general(plot_registry, obj, display=None, **kwargs):
         called.
     obj : `marxs.base.MarxsElement`
         The element that should be plotted.
-    display : dict of None
+    display : dict or None
         Dictionary with display settings. If this is ``None``, ``obj.display``
         is used. If that is also ``None`` then the objects is skipped.
     kwargs : other keyword arguments
@@ -99,22 +104,24 @@ def plot_object_general(plot_registry, obj, display=None, **kwargs):
     out : backend-dependent
         The output from the plotting function that was executed is passed
         through.  Different plotting backends return different kinds of output.
-    '''
+    """
     if display is None:
         if hasattr(obj, 'display') and (obj.display is not None):
             display = obj.display
         else:
-            warnings.warn('Skipping {0}: No display dictionary found.'.format(
-                get_obj_name(obj)),
-                          MARXSVisualizationWarning)
+            warnings.warn(
+                f"Skipping {get_obj_name(obj)}: No display dictionary found.",
+                MARXSVisualizationWarning,
+            )
             return None
 
     try:
         shape = display['shape']
     except KeyError:
-        warnings.warn('Skipping {0}: "shape" not set in display dict.'.format(
-            get_obj_name(obj)),
-                      MARXSVisualizationWarning)
+        warnings.warn(
+            f'Skipping {get_obj_name(obj)}: "shape" not set in display dict.',
+            MARXSVisualizationWarning,
+        )
         return None
 
     shapes = [s.strip() for s in shape.split(';')]
@@ -126,9 +133,10 @@ def plot_object_general(plot_registry, obj, display=None, **kwargs):
             display['color'] = get_color(display)
             return plot_registry[s](obj, display,  **kwargs)
     else:
-        warnings.warn('Skipping {0}: No function to plot {1}.'.format(
-            get_obj_name(obj), shape),
-                      MARXSVisualizationWarning)
+        warnings.warn(
+            f"Skipping {get_obj_name(obj)}: No function to plot {shape}.",
+            MARXSVisualizationWarning,
+        )
         return None
 
 
@@ -184,13 +192,13 @@ def color_tuple_to_hex(color):
     hexstring : string
         string encoding that number as hex
     '''
-    if all([isinstance(a, float) for a in color]):
+    if all(isinstance(a, float) for a in color):
         if any(i < 0. for i in color) or any(i > 1. for i in color):
             raise ValueError('Float values in color tuple must be between 0 and 1.')
         out = hex(int(color[0] * 256**2 * 255 +
                       color[1] * 256 * 255 +
                       color[2] * 255))
-    elif all([isinstance(a, int) for a in color]):
+    elif all(isinstance(a, int) for a in color):
         if any(i < 0 for i in color) or any(i > 255 for i in color):
             raise ValueError('Int values in color tuple must be between 0 and 255.')
         out = hex(color[0] * 256**2 + color[1] * 256 + color[2])

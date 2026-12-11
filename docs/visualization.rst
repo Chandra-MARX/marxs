@@ -15,7 +15,7 @@ Specifically when designing an instrument, we might want a 3-D rendering of the 
 
 Depending on the target audience of the visualization (e.g. a detailed technical rendering for a publication, or a 3D display in a webpage) different output formats are required. `marxs.visualization` supports different backends for display and rendering with different display options. Not every backend supports every option and we welcome code contributions to improve the plotting.
 
-Currently, the following plotting packages are supported: 
+Currently, the following plotting packages are supported:
 
 - `X3D <https://www.web3d.org/x3d/what-x3d>`__ is an open XML-based standard to 3D models in the web-browser and can be displayed with different libraries. Importantly, it can also be rendered directly in a Jupyter notebook.
 - `three.js <https://threejs.org/>`__ is a javascript package to render 3d content in a web-browser using WebGL technology. MARXS does not display this content directly, but outputs code (`marxs.visualization.threejs`) or json formatted data (`marxs.visualization.threejsjson`) that can be included in a web page.
@@ -92,7 +92,7 @@ Usually, ``display`` is a class dictionary, so any change on any one object will
 
    mirr.display['opacity'] = 0.5
    optics.FlatDetector.display['color'] = 'orange'
-   
+
 To change just one particular element we copy the class dictionary to that element and set the color. In this example, we calculate the angle that each grating has from the y-axis. We split that in three regions and color the gratings accordingly:
 
 .. plot::
@@ -111,7 +111,7 @@ To change just one particular element we copy the class dictionary to that eleme
        e.colorid = int(e.ang / np.pi * 3)
        e.display['color'] = gratingcolors[e.colorid]
 
-  
+
 .. _sect-vis-example:
 
 Using MARXS to visualize sub-aperturing
@@ -191,7 +191,7 @@ Another change compared to the 2d plotting is that we generate a lot fewer photo
    :show-source-link: False
    :context:
    :nofigs:
-  
+
    ind = (photons['probability'] > 0) & np.isfinite(photons['colorid'])
    posdat = pos.format_positions()[ind, :, :]
 
@@ -257,13 +257,19 @@ At last, we set a light background and save the scene to an X3D file that we inc
   <p class="caption" style="clear:both;"><span class="caption-text">
   3D view of the instrument set up. Lines are photon paths. All detectors are orange, and the gratings are red, green, and blue, depending on their position. The mirror and the aperture are shown with their default representation (white box and transparent green plate with the aperture hole). Part of the Rowland torus is shown as a red surface. Use your mouse to rotate, pan and zoom; double click to set the center of rotation. The default viewing position is centered on (0, 0, 0) with some optical elements outside of the field of view. <a href="https://create3000.github.io/x_ite/tutorials/how-to-navigate-in-a-scene/">(Detailed instructions for camera navigation).</a> </span></p>
   </div>
-        
+
+In 3D plotting in particular, additional labels or markers can be hard to place. `marxs.visualization.markup`
+contains objects that can be added to a visualization (but do not interact with photons at all) to
+provide labels or context.
+
+
 .. _sect-vis-api:
 
 Reference/API
 =============
 
 .. automodapi:: marxs.visualization
+.. automodapi:: marxs.visualization.markup
 .. automodapi:: marxs.visualization.x3d
 .. automodapi:: marxs.visualization.threejs
    :skip: format_doc
