@@ -39,6 +39,8 @@ extensions = [
     "pytest_doctestplus.sphinx.doctestplus",
 ]
 
+source_suffix = {".rst": "restructuredtext"}
+
 # By default, highlight as Python 3.
 highlight_language = 'python3'
 

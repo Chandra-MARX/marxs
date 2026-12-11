@@ -112,6 +112,31 @@ def _x3d_xml_to_html(xml: str) -> str:
 
 
 class Scene(x3d.Scene):
+    """X3D Scene with added html formatting and embedding.
+
+    This class extends the basic X3D Scene to include additional functionality
+    for embedding the scene in HTML documents, particularly for use in Jupyter
+    notebooks.
+
+    Attributes
+    ----------
+    js_source : str
+        URL or path to the JavaScript source for the X3D implementation.
+    css_source : str
+        URL or path to the CSS source for the X3D implementation.
+    x3d_implementation : str
+        The X3D implementation being used, either "X3DOM" or "X_ITE".
+        Use `set_X3D_implementation()` to set this attribute because this
+        also sets the appropriate js_source and css_source.
+
+    Parameters
+    ----------
+    children : list of x3d nodes, optional
+        List of child nodes to include in the scene. If not provided, an empty
+        list is used.
+    kwargs : dict
+        Additional keyword arguments are passed to the base `x3d.Scene` constructor.
+    """
 
     dimension_px = (600, 400)
     """Dimension in pixels for default embedding in HTML."""
@@ -120,6 +145,7 @@ class Scene(x3d.Scene):
     """Dictionary of metadata to add to the X3D header."""
 
     def __init__(self, children=None, **kwargs):
+        """Initialize the Scene with optional children and keyword arguments."""
         super().__init__(children=children, **kwargs)
         self.set_X3D_implementation("X3DOM")
 
