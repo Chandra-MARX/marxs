@@ -1,12 +1,11 @@
 # Licensed under GPL version 3 - see LICENSE.rst
 import numpy as np
-from astropy.stats import sigma_clipped_stats
+from astropy.stats import sigma_clip
 import astropy.units as u
 
 from ..optics import FlatDetector, CircularDetector, OrderSelector
 from ..design import RowlandTorus
 from . import (find_best_detector_position)
-from .analysis import sigma_clipped_std
 from ..math.geometry import Cylinder
 
 __all__ = ['AnalysisError',
@@ -21,6 +20,33 @@ __all__ = ['AnalysisError',
 
 class AnalysisError(Exception):
     pass
+
+
+def _line_stats(photons, col, select=None):
+    """Probability-weighted centroid and width after sigma clipping."""
+    x = photons[col].value
+    if 'probability' in photons.colnames:
+        weights = photons['probability'].value
+        if select is None:
+            select = weights > 0
+        weights = weights[select]
+    else:
+        weights = None
+    if select is not None:
+        x = x[select]
+
+    keep = ~np.ma.getmaskarray(sigma_clip(x))
+    if not np.any(keep):
+        return np.nan, np.nan
+    x = x[keep]
+    if weights is not None:
+        weights = weights[keep]
+    mean = np.average(x, weights=weights)
+    return mean, np.sqrt(np.average((x - mean)**2, weights=weights))
+
+
+def _line_width(photons, colname):
+    return _line_stats(photons, colname)[1]
 
 
 def resolvingpower_per_order(gratings, photons, orders, detector=None,
@@ -50,7 +76,8 @@ def resolvingpower_per_order(gratings, photons, orders, detector=None,
         Structure that holds individual grating elements,
         e.g. `marxs.design.GratingArrayStructure`
     photons : `astropy.table.Table`
-        Photon list to be processed for every order
+        Photon list to be processed for every order. Centroids and widths
+        are weighted by photon probability after sigma clipping.
     orders : np.array of type int
         Order numbers
     detector : marxs optical element or `marxs.design.RowlandTorus` or
@@ -97,9 +124,7 @@ def resolvingpower_per_order(gratings, photons, orders, detector=None,
         # if Rowland torus is tilted, might not be at phi=0.
         pg = photons.copy()
         pg = det(pg)
-        # Remove photons that miss a mirror etc.
-        pg = pg[pg['probability'] > 0.]
-        zeropos, temp1, temp2 = sigma_clipped_stats(pg[col])
+        zeropos, _ = _line_stats(pg, col)
     else:
         det = detector
         info['method'] = 'User defined detector'
@@ -107,7 +132,7 @@ def resolvingpower_per_order(gratings, photons, orders, detector=None,
         # Find position of order 0.
         pg = photons.copy()
         pg = det(pg)
-        zeropos, temp1, temp2 = sigma_clipped_stats(pg[col])
+        zeropos, _ = _line_stats(pg, col)
 
     for i, order in enumerate(orders):
         gratingeff = OrderSelector([order])
@@ -120,11 +145,11 @@ def resolvingpower_per_order(gratings, photons, orders, detector=None,
         # Remove photons that slip between the gratings
         pg = pg[(pg['order'] == order) & (pg['probability'] > 0.)]
         if detector is None:
-            xbest = find_best_detector_position(pg, objective_func=sigma_clipped_std)
+            xbest = find_best_detector_position(pg, objective_func=_line_width)
             info['fit_results'].append(xbest)
             det = FlatDetector(position=np.array([xbest.x, 0, 0]), zoom=1e5)
         pg = det(pg)
-        meanpos, medianpos, stdpos = sigma_clipped_stats(pg[col])
+        meanpos, stdpos = _line_stats(pg, col)
         fwhm[i] = 2.3548 * stdpos
         res[i] = np.abs((meanpos - zeropos) / fwhm[i])
     return res, fwhm, info
@@ -227,7 +252,8 @@ def resolvingpower_from_photonlist(photons, orders,
     Parameters
     ----------
     photons : `astropy.table.Table`
-        Photon event list
+        Photon event list. If present, the probability column weights the
+        centroid and width after sigma clipping.
     orders : np.array
         Orders for which the resolving power will be calculated
     col : string
@@ -248,20 +274,20 @@ def resolvingpower_from_photonlist(photons, orders,
     std : np.array
         standard deviation of the distribution of ``col`` for each order
     '''
+    detected = photons['probability'] > 0 if 'probability' in photons.colnames else True
     if zeropos is None:
-        ind = (photons[ordercol] == 0)
+        ind = (photons[ordercol] == 0) & detected
         if ind.sum() < 20:
             raise AnalysisError('Too few photons in list to determine position of order 0 automatically.')
-        zeropos, medzeropos, stdzero = sigma_clipped_stats(photons[col][ind])
+        zeropos, _ = _line_stats(photons, col, ind)
 
     pos = np.zeros_like(orders, dtype=float)
     std = np.zeros_like(orders, dtype=float)
 
     for i, o in enumerate(orders):
-        ind = (photons[ordercol] == o)
+        ind = (photons[ordercol] == o) & detected
         if ind.sum() > 20:
-            # There is a .value here to work around https://github.com/astropy/astropy/issues/13281
-            meanpos, medianpos, stdpos = sigma_clipped_stats(photons[col][ind].value)
+            meanpos, stdpos = _line_stats(photons, col, ind)
         else:
             meanpos, stdpos = np.nan, np.nan
         pos[i] = meanpos
