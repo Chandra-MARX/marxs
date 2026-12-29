@@ -5,6 +5,7 @@ import pytest
 from ...utils import generate_test_photons
 from ...optics import ThinLens, FlatGrating, FlatDetector, OrderSelector
 from ..gratings import (resolvingpower_from_photonlist,
+                        resolvingpower_per_order,
                         resolvingpower_from_photonlist_robust,
                         effectivearea_from_photonlist,
                         identify_photon_in_subaperture,
@@ -238,3 +239,37 @@ def test_capture_res_aeff_CCDgap():
     assert np.isnan(out['R'][1])
     # Large rtol to reduce risk of random failures
     assert np.isclose(out['R'][2], 50., rtol=8)
+
+
+def test_probability_weighted_photonlist():
+    photons = Table({'order': np.repeat([0, 1], 42),
+                     'proj_x': np.repeat([0., 2., 10., 12.], 21),
+                     'probability': np.repeat([.75, .25, .25, .75], 21)})
+    photons.add_row([1, 10., 0.])
+    photons.add_row([1, 1000., 1.])  # clipped outlier
+
+    res, pos, std = resolvingpower_from_photonlist(photons, [1])
+    assert pos[0] == pytest.approx(11.5)
+    assert std[0] == pytest.approx(np.sqrt(.75))
+    assert res[0] == pytest.approx((11.5 - .5) / (2.3548 * np.sqrt(.75)))
+
+    photons['probability'][photons['order'] == 1] = 0.
+    assert np.isnan(resolvingpower_from_photonlist(photons, [1])[0][0])
+
+
+def test_probability_weighted_per_order():
+    class Gratings:
+        elem_args = {}
+        elements = []
+
+        def __call__(self, photons):
+            photons['order'] = 1
+            photons['det_x'] = [10., 12.]
+            photons['probability'] = [.25, .75]
+            return photons
+
+    photons = Table({'det_x': [0., 2.], 'probability': [.75, .25]})
+    res, fwhm, _ = resolvingpower_per_order(Gratings(), photons, [1],
+                                            detector=lambda p: p)
+    assert fwhm[0] == pytest.approx(2.3548 * np.sqrt(.75))
+    assert res[0] == pytest.approx((11.5 - .5) / fwhm[0])

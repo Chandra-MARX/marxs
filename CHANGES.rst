@@ -26,6 +26,8 @@ Bug fixes
 ^^^^^^^^^
 
 - Fix test failures with numpy 2.0 [#254]
+- Weight grating line centroids and widths by photon probability when
+  calculating resolving power. [#166]
 
 Other
 ^^^^^
